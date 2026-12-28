@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#5b2bd6">
+<meta name="color-scheme" content="light">
+<title>Pulsador</title>
+<link rel="icon" href="data:,">
+<!-- Pulsador: la página del botón para los jugadores que juegan con su móvil (o con otro ordenador).
+     Un solo archivo, sin bibliotecas, sin letras de fuera y sin imágenes. Se publica tal cual como index.html en
+     https://starybtw.github.io/pulsador/ y el anfitrión manda el enlace con la sala y el jugador:
+       #s=<sala>&j=<1 o 2>   y, solo si no se usa el servidor de siempre:  &relay=<servidor: Firebase o ntfy>
+       &envio=<dirección solo para enviar, solo con ntfy>
+     (relay y envio también valen como ?relay=… para las pruebas). Los mensajes: el núcleo de abajo, igual que en el juego.
+     Con ?puente=1, dentro de un marco escondido, hace de puente con Firebase para el juego abierto desde el disco. -->
+<style>
+:root{
+  /* colores (los de Stary: lavanda, morado, azul marino y dorado) */
+  --fondo:#b4a7f8; --fondo-aspa:#9a82f3; --fondo-aspa-2:#a089f4; --fondo-brillo:rgba(255,255,255,.28);
+  --tinta:#24223f; --tinta-2:#41376e; --borde:#4b22c9; --sombra:#24223f; --papel:#fffbf2; --niebla:#f1edff;
+  --oro:#ffd95e; --oro-2:#e3a21a; --oro-luz:#fff3c2;
+  --j1:#e5484d; --j2:#2f7fd8; --jc:var(--j1);
+  --ok:#1f9d55; --ko:#d63a2f; --aviso:#d9441f;
+  --rojo:#ff3b2f; --rojo-luz:#ff9283; --rojo-medio:#e3241a; --rojo-osc:#a3120a; --rojo-sombra:#6a0802;
+  --carcasa:#2d2a45; --carcasa-luz:#5b5780; --carcasa-sombra:#14121f;
+  /* letras: las del sistema (redondeadas si las hay) */
+  --letra:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  /* tamaños */
+  --boton:min(74vw,41vh,440px); --num:clamp(60px,18vmin,170px); --hueco:clamp(10px,2.2vh,22px); --radio:22px; --grosor:4px;
+  /* movimiento */
+  --t-hundir:60ms; --t-subir:140ms; --t-entra:320ms; --suave:cubic-bezier(.22,1,.36,1);
+}
+body[data-j="2"]{--jc:var(--j2)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--letra);color:var(--tinta);background:
+    radial-gradient(70vmax 46vmax at 0% 0%,var(--fondo-brillo),transparent 70%),
+    radial-gradient(circle at -6% 30%,transparent 0 46vmax,var(--fondo-aspa) calc(46vmax + 1px) 60vmax,transparent calc(60vmax + 1px)),
+    radial-gradient(circle at 106% 100%,transparent 0 30vmax,var(--fondo-aspa-2) calc(30vmax + 1px) 41vmax,transparent calc(41vmax + 1px)),
+    var(--fondo);
+  touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+  overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.pu{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;gap:var(--hueco);
+  padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.cab{width:100%;max-width:640px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.yo{display:inline-flex;align-items:center;gap:8px;background:var(--papel);border:var(--grosor) solid var(--borde);border-radius:999px;padding:5px 14px 5px 6px;
+  font-weight:900;font-size:17px;box-shadow:0 4px 0 var(--sombra)}
+.yo b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--jc);color:#fff;font-size:17px;border:3px solid var(--sombra)}
+.yo small{color:var(--tinta-2);font-weight:800;font-size:13px}
+.red{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:14px;background:rgba(255,255,255,.55);border-radius:999px;padding:6px 12px}
+.red i{width:12px;height:12px;border-radius:50%;background:#9a96b8;box-shadow:0 0 0 3px rgba(0,0,0,.08)}
+body[data-red="abierta"] .red i{background:var(--ok)}
+body[data-red="caida"] .red i,body[data-red="lleno"] .red i{background:var(--oro-2)}
+body[data-red="prohibido"] .red i{background:var(--ko)}
+body[data-red="conectando"] .red i{animation:parpadeo 1s ease-in-out infinite}
+.ronda{min-height:1.2em;font-weight:900;font-size:18px;color:var(--papel);text-shadow:0 2px 0 var(--sombra);letter-spacing:.02em}
+.pantalla{width:min(92vw,560px);background:var(--papel);border:var(--grosor) solid var(--borde);border-radius:var(--radio);box-shadow:0 7px 0 var(--sombra);
+  display:flex;flex-direction:column;align-items:center;padding:8px 14px 10px;position:relative}
+.num{font-weight:900;font-size:var(--num);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.01em;color:var(--tinta);min-height:1em}
+.etq{font-weight:800;font-size:15px;color:var(--tinta-2);min-height:1.2em}
+.obj{font-weight:900;font-size:19px;background:var(--oro);border:3px solid var(--sombra);border-radius:999px;padding:3px 14px;margin-top:6px}
+body[data-estado="cuenta"] .num{color:var(--borde);animation:late .9s var(--suave) infinite}
+body[data-estado="parado"] .num,body[data-estado="fin"] .num{color:var(--jc)}
+body[data-oculto="1"] .num{color:var(--tinta-2)}
+/* el pulsador: carcasa oscura, tapa roja brillante; al pulsar la tapa baja */
+.boton{position:relative;width:var(--boton);aspect-ratio:1;border:0;padding:0;background:none;cursor:pointer;touch-action:none;flex:none;margin-top:auto;
+  -webkit-tap-highlight-color:transparent;outline-offset:8px}
+.boton .carcasa{position:absolute;inset:9% 1% 0;border-radius:50%;background:radial-gradient(circle at 50% 28%,var(--carcasa-luz),var(--carcasa) 62%);
+  box-shadow:0 calc(var(--boton)*.035) 0 var(--carcasa-sombra),0 calc(var(--boton)*.07) calc(var(--boton)*.06) rgba(20,12,60,.35)}
+.boton .aro{position:absolute;inset:13% 6% 5%;border-radius:50%;background:var(--rojo-sombra)}
+.boton .tapa{position:absolute;inset:4% 9% 13%;border-radius:50%;
+  background:radial-gradient(circle at 36% 28%,var(--rojo-luz) 0 10%,var(--rojo) 34%,var(--rojo-medio) 58%,var(--rojo-osc) 100%);
+  box-shadow:inset 0 calc(var(--boton)*-.03) 0 rgba(0,0,0,.22),inset 0 calc(var(--boton)*.012) 0 rgba(255,255,255,.35),0 calc(var(--boton)*.05) 0 var(--rojo-sombra);
+  transition:transform var(--t-subir) var(--suave),box-shadow var(--t-subir) var(--suave)}
+.boton .brillo{position:absolute;left:21%;top:9%;width:38%;height:21%;border-radius:50%;background:linear-gradient(rgba(255,255,255,.9),rgba(255,255,255,0));
+  transform:rotate(-22deg);transition:transform var(--t-subir) var(--suave)}
+.boton.hundido .tapa{transform:translateY(calc(var(--boton)*.045));transition-duration:var(--t-hundir);
+  box-shadow:inset 0 calc(var(--boton)*-.02) 0 rgba(0,0,0,.25),inset 0 calc(var(--boton)*.01) 0 rgba(255,255,255,.3),0 calc(var(--boton)*.006) 0 var(--rojo-sombra)}
+.boton.hundido .brillo{transform:translateY(calc(var(--boton)*.045)) rotate(-22deg);transition-duration:var(--t-hundir)}
+body:not([data-estado="corre"]) .boton .tapa{filter:saturate(.55) brightness(.82)}
+body[data-estado="corre"] .boton .carcasa{animation:latido 1.1s ease-in-out infinite}
+.boton:focus-visible{outline:4px solid var(--oro)}
+.msg{margin:0;max-width:560px;text-align:center;font-weight:900;font-size:clamp(18px,4.6vw,26px);line-height:1.25;color:var(--tinta);
+  background:rgba(255,255,255,.6);border-radius:16px;padding:10px 16px;min-height:2.5em;display:flex;flex-direction:column;justify-content:center}
+.msg small{display:block;font-weight:800;font-size:.68em;color:var(--tinta-2);margin-top:3px}
+body[data-estado="malo"] .msg,.msg.mal{color:var(--ko)}
+.res{width:min(92vw,560px);background:var(--papel);border:var(--grosor) solid var(--borde);border-radius:var(--radio);box-shadow:0 7px 0 var(--sombra);padding:12px 16px;text-align:center;
+  animation:entra var(--t-entra) var(--suave)}
+.res h2{margin:0 0 6px;font-size:clamp(22px,6vw,32px);font-weight:900;line-height:1.15}
+.res.gana h2{color:var(--oro-2);text-shadow:0 2px 0 var(--sombra)}
+.res.pierde h2{color:var(--tinta-2)}
+.res p{margin:4px 0;font-weight:800;font-size:17px}
+.res .marc{display:inline-block;background:var(--niebla);border-radius:999px;padding:4px 14px;margin-top:6px}
+.res .final{margin-top:10px;font-size:20px;font-weight:900;background:var(--oro);border:3px solid var(--sombra);border-radius:14px;padding:8px}
+[hidden]{display:none!important}
+/* al acabar la ronda, el resultado ocupa el sitio del número (como en apaisado): se lee sin desplazar la página */
+body[data-estado="fin"] .pantalla{display:none}
+body[data-estado="fin"] .boton,body[data-estado="fin"] .msg{order:1}
+@media (orientation:landscape) and (max-height:620px){
+  :root{--boton:min(40vw,74vh,420px);--num:clamp(54px,20vh,150px)}
+  .pu{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto 1fr auto;column-gap:4vw;align-items:center;justify-items:center}
+  .cab{grid-column:1/-1}
+  .ronda{grid-column:1;grid-row:2}
+  .pantalla{grid-column:1;grid-row:3;width:min(48vw,520px)}
+  .boton{grid-column:2;grid-row:2/5;margin:0}
+  .msg{grid-column:1;grid-row:4}
+  .res{grid-column:1;grid-row:3;width:min(48vw,520px)}
+  body[data-estado="fin"] .pantalla{display:none}
+}
+@keyframes latido{50%{box-shadow:0 calc(var(--boton)*.035) 0 var(--carcasa-sombra),0 0 0 calc(var(--boton)*.03) rgba(255,217,94,.55),0 calc(var(--boton)*.07) calc(var(--boton)*.06) rgba(20,12,60,.35)}}
+@keyframes late{0%{transform:scale(1.18)}60%,100%{transform:scale(1)}}
+@keyframes entra{from{opacity:0;transform:translateY(12px) scale(.97)}}
+@keyframes parpadeo{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-estado="conectando" data-red="conectando" data-j="1">
+<main class="pu">
+  <header class="cab"><span class="yo" id="yo"><b id="yo-n">1</b><span id="yo-t">Jugador 1</span><small id="yo-l">a la izquierda</small></span><span class="red" id="red" role="status"><i aria-hidden="true"></i><span id="red-t">Conectando…</span></span></header>
+  <div class="ronda" id="ronda"></div>
+  <div class="pantalla"><span class="etq" id="etq">&nbsp;</span><span class="num" id="num">–</span><span class="obj" id="obj" hidden></span></div>
+  <button class="boton" id="boton" type="button" aria-label="Pulsador: tócalo para parar el contador"><span class="carcasa"></span><span class="aro"></span><span class="tapa"></span><span class="brillo"></span></button>
+  <p class="msg" id="msg" aria-live="polite">Conectando…</p>
+  <section class="res" id="res" hidden aria-live="polite"></section>
+</main>
+<noscript><p class="msg mal">Esta página necesita JavaScript para funcionar.</p></noscript>
+<script>
+(()=>{"use strict";
+/* ==== NÚCLEO DEL PULSADOR · protocolo 1 · este bloque es idéntico en src/js/games/puls.js y web/pulsador/index.html ====
+   tools/pulsador-nucleo.mjs comprueba que los dos son iguales byte a byte: si se cambia uno, se copia igual en el otro.
+   Los mensajes viajan por un servidor de mensajes: la base de datos de Firebase de FIREBASE_URL (cuando esté puesta) o un
+   servidor ntfy (https://ntfy.sh si no se dice otro); la dirección elige cuál (tipoRelay). Un mensaje JSON por envío, y
+   nadie recibe lo que se mandó antes de conectarse. Campos de todos: v (protocolo), s (sala), r (ronda, "" si no hay), de
+   ("h" el anfitrión, "1" o "2" un jugador) y t (tipo).
+     anfitrión → sala  {h, e, eco?}  la sala está abierta. h = esta pestaña del anfitrión, e = "espera" | "ronda" | "fin",
+                                     eco = respuesta a otra pestaña que ha abierto la misma sala (esa no se contesta)
+                 ronda {n, tot, c, obj?, ya?, a?}  empieza la ronda n de tot con el contador c; obj solo si el objetivo se
+                                     enseña; ya = ms que lleva la ronda (para quien llega tarde); a = solo para ese jugador
+                 fin   {p, g, m, d?, obj?, gf?, a?}  números parados p {"1","2"} (null = no pulsó), ganador g ("1", "2",
+                                     "x" empate, "-" sin ganador), puntos m [j1, j2], distancias d [j1, j2], objetivo obj y,
+                                     en la última ronda, ganador de la partida gf
+     jugador   → hola  {i, pr?, f?, re?}  estoy aquí. r = la ronda que tiene; i = esta pestaña; pr = su pulsación de esa
+                                     ronda {r, n, ms}, por si no llegó; f = ya tiene su resultado; re = contesta a un «sala»
+                 pulso {i, n, ms}    he parado en n a los ms de empezar a contar · adios {i} cierro la página
+   Todo lo del anfitrión lleva también h (su pestaña) y q (1, 2, 3… en el orden en que lo escribe): un mensaje que llega
+   tarde (por un reintento) trae una q más baja que el último de esa pestaña y el móvil no lo mira.
+   Los nombres de los jugadores nunca viajan. */
+const PV=1,ENLACE_DEF="https://starybtw.github.io/pulsador/";
+/* La base de datos de Firebase (Realtime Database) por la que hablan el juego y los móviles: la dirección que enseña la
+   consola de Firebase, del estilo de "https://<proyecto>-default-rtdb.europe-west1.firebasedatabase.app". Vacía = aún no
+   hay: se sigue con ntfy.sh (que ya no deja enviar desde una página web) y el juego dice que lo de los móviles no está
+   preparado. Al ponerla: node tools/pulsador-nucleo.mjs --copiar, montar el juego y publicar la página del móvil a la vez. */
+const FIREBASE_URL="https://pulsador-minijuegos-default-rtdb.europe-west1.firebasedatabase.app";
+const FB_HOST=/^[a-z0-9-]+(\.[a-z0-9-]+)?\.(firebasedatabase\.app|firebaseio\.com)$/;
+const RELAY_DEF=baseBien(FIREBASE_URL)||"https://ntfy.sh";
+const CODIGO_RE=/^[a-z0-9]{12,32}$/,ID_RE=/^[a-z0-9]{4,24}$/,TIPOS_H=["sala","ronda","fin"],TIPOS_J=["hola","pulso","adios"];
+const temaDe=sala=>"stary-puls-"+sala;
+/* letras y cifras al azar con crypto.getRandomValues (sin sesgo: se descartan los bytes de 252 a 255) */
+function aleatorio(n){const A="abcdefghijklmnopqrstuvwxyz0123456789",b=new Uint8Array(n*2);let s="";
+  while(s.length<n){crypto.getRandomValues(b);for(const x of b)if(x<252&&s.length<n)s+=A[x%36]}return s}
+/* El contador. c = {min, max, ini (donde empieza), dir (1 sube, -1 baja), ms (lo que dura cada número), fin ("vuelta" da la
+   vuelta, "para" se queda en el último), cuenta (segundos de 3-2-1 antes de empezar), ciego (ms hasta esconder el número;
+   0 = nunca), lim (ms para pulsar desde que empieza a contar; 0 = sin límite)}. t = ms desde que empezó a contar. */
+function numeroEn(c,t){const p=Math.max(0,Math.floor(t/c.ms)),n=c.max-c.min+1;
+  if(c.fin==="para")return Math.min(c.max,Math.max(c.min,c.ini+c.dir*p));
+  return c.min+((c.ini-c.min+c.dir*p)%n+n)%n}
+const unaVuelta=c=>(c.max-c.min+1)*c.ms;
+const hastaElFinal=c=>c.fin==="para"?(c.dir>0?c.max-c.ini:c.ini-c.min)*c.ms:Infinity;
+/* en qué punto va una ronda que empezó en t0 (performance.now() de quien la recibe, con «ya» restado) */
+function momento(c,t0,ahora){const t=ahora-t0-c.cuenta*1000;
+  if(t<0)return {fase:"cuenta",falta:Math.ceil(-t/1000),t,n:c.ini,oculto:false};
+  if(c.lim&&t>=c.lim)return {fase:"tiempo",t,n:numeroEn(c,c.lim-1),oculto:!!c.ciego};
+  return {fase:"corre",t,n:numeroEn(c,t),oculto:!!c.ciego&&t>=c.ciego}}
+/* lo que enseñaba la pantalla en un instante: cada fotograma pintado se apunta {t, n}; al pulsar se busca el último
+   fotograma pintado antes del toque (event.timeStamp) */
+function memoria(max){const l=[];max=max||120;
+  return {apuntar(t,n){l.push([t,n]);if(l.length>max)l.shift()},vaciar(){l.length=0},
+    en(t){for(let i=l.length-1;i>=0;i--)if(l[i][0]<=t)return l[i][1];return l.length?l[0][1]:null}}}
+const entero=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;
+const numONulo=x=>x===null||entero(x,0,99999);
+function contadorBien(c){return !!c&&typeof c==="object"&&entero(c.min,0,99998)&&entero(c.max,c.min+1,99999)&&entero(c.ini,c.min,c.max)
+  &&(c.dir===1||c.dir===-1)&&entero(c.ms,5,2000)&&(c.fin==="vuelta"||c.fin==="para")&&entero(c.cuenta,0,10)&&entero(c.ciego,0,3600000)&&entero(c.lim,0,3600000)}
+/* un mensaje recibido: el objeto si es de esta sala y está bien hecho; si no, null (y se ignora) */
+function leerMensaje(texto,sala){let m;try{m=JSON.parse(texto)}catch(e){return null}
+  if(!m||typeof m!=="object"||Array.isArray(m)||m.v!==PV||m.s!==sala||typeof m.r!=="string"||(m.r!==""&&!ID_RE.test(m.r)))return null;
+  const h=m.de==="h";if(!(h?TIPOS_H:m.de==="1"||m.de==="2"?TIPOS_J:[]).includes(m.t))return null;
+  if(m.a!==undefined&&m.a!=="1"&&m.a!=="2")return null;
+  if(h&&((m.h!==undefined&&!(typeof m.h==="string"&&ID_RE.test(m.h)))||(m.q!==undefined&&!entero(m.q,1,2147483647))))return null;
+  if(!h&&!(typeof m.i==="string"&&ID_RE.test(m.i)))return null;
+  const bien={
+    sala:()=>typeof m.h==="string"&&ID_RE.test(m.h)&&["espera","ronda","fin"].includes(m.e)&&(m.eco===undefined||m.eco===1),
+    ronda:()=>m.r!==""&&entero(m.n,1,99)&&entero(m.tot,1,99)&&m.n<=m.tot&&contadorBien(m.c)&&(m.obj===undefined||entero(m.obj,0,99999))&&(m.ya===undefined||entero(m.ya,0,3600000)),
+    fin:()=>m.r!==""&&!!m.p&&typeof m.p==="object"&&numONulo(m.p["1"])&&numONulo(m.p["2"])&&["1","2","x","-"].includes(m.g)&&Array.isArray(m.m)&&m.m.length===2&&m.m.every(x=>entero(x,0,999))
+      &&(m.d===undefined||Array.isArray(m.d)&&m.d.length===2&&m.d.every(numONulo))&&(m.obj===undefined||numONulo(m.obj))&&(m.gf===undefined||["1","2","x"].includes(m.gf)),
+    hola:()=>(m.pr===undefined||!!m.pr&&typeof m.pr==="object"&&ID_RE.test(m.pr.r)&&entero(m.pr.n,0,99999)&&entero(m.pr.ms,0,3600000))&&(m.f===undefined||m.f===1)&&(m.re===undefined||m.re===1),
+    pulso:()=>m.r!==""&&entero(m.n,0,99999)&&entero(m.ms,0,3600000),
+    adios:()=>true}[m.t];
+  return bien()?m:null}
+const mensaje=(sala,de,t,r,extra)=>Object.assign({v:PV,s:sala,r:r||"",de,t},extra||{});
+/* dirección del servidor de mensajes: https://… o, para probar en el propio ordenador, http://localhost (127.0.0.1, [::1]),
+   con «fb:» delante si es un Firebase que no se reconoce por su nombre (el falso de las pruebas). Devuelve la dirección
+   limpia (sin barra al final; de una base de datos de Firebase, solo el principio) o "" si no vale. */
+function baseBien(u){u=String(u||"");const fb=u.startsWith("fb:");
+  try{const x=new URL(fb?u.slice(3):u);if(x.username||x.password||x.search||x.hash)return "";
+    if(x.protocol!=="https:"&&!(x.protocol==="http:"&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(x.hostname)))return "";
+    return (fb?"fb:":"")+(FB_HOST.test(x.hostname)?x.origin:x.origin+x.pathname.replace(/\/+$/,""))}catch(e){return ""}}
+/* por dónde van los mensajes según la dirección: "fb" (Firebase: su nombre lo dice, o lleva «fb:» delante) o "ntfy" */
+function tipoRelay(b){b=String(b||"");if(b.startsWith("fb:"))return "fb";try{return FB_HOST.test(new URL(b).hostname)?"fb":"ntfy"}catch(e){return "ntfy"}}
+/* La conexión con el servidor de mensajes. op: {base, envio?, tema, alMensaje(texto), alEstado(estado, info), perroMs?}
+   (envio solo vale con ntfy; puente y forzarPuente, solo con Firebase). Estados: "conectando" · "abierta" · "caida" (vuelve
+   a probar sola a los 2, 4, 8… hasta 30 s) · "lleno" (429: espera lo que diga el servidor) · "prohibido" · "cerrada".
+   Devuelve {enviar, despedir, cerrar, reabrir, viva} (y borrarSala con Firebase). enviar(obj) → {ok:true} |
+   {ok:false, lleno, espera} | {ok:false, prohibido} | {ok:false, red} | {ok:false, codigo} */
+function conexion(op){return tipoRelay(op.base)==="fb"?conexionFB(Object.assign({},op,{relay:op.base,base:op.base.replace(/^fb:/,"")})):conexionNtfy(op)}
+/* Por un servidor ntfy: escucha GET <base>/<tema>/json (una línea JSON por evento: open, keepalive, message) y envía con
+   POST <envio o base>/<tema>, con «Cache: no» (el servidor no lo guarda). "prohibido": 403, o el envío falla sin respuesta
+   legible mientras el servidor sí contesta a un GET (ntfy.sh contesta 403 sin cabeceras CORS a las páginas web y el
+   navegador solo deja ver un fallo de red). Si en perroMs (80 s) no llega nada, ni el keepalive de ntfy (cada 45 s), la da
+   por caída. */
+function conexionNtfy(op){let vivo=true,ctrl=null,espera=2000,perro=0,otra=0;
+  const dir=(b,s)=>b+"/"+op.tema+s,aviso=(e,info)=>{try{op.alEstado(e,info||{})}catch(x){setTimeout(()=>{throw x})}};
+  const pausa=r=>{const s=parseInt(r.headers.get("Retry-After"),10);return s>0?Math.min(s,600)*1000:15000};
+  const luego=ms=>{clearTimeout(otra);if(vivo)otra=setTimeout(abrir,ms)};
+  const vigilar=yo=>{clearTimeout(perro);perro=setTimeout(()=>{if(yo===ctrl)yo.abort()},op.perroMs||80000)};
+  async function abrir(){if(!vivo)return;clearTimeout(otra);if(ctrl)ctrl.abort();const yo=ctrl=new AbortController();aviso("conectando");
+    try{const r=await fetch(dir(op.base,"/json"),{signal:yo.signal,cache:"no-store"});
+      if(yo!==ctrl)return;
+      if(r.status===429){const w=pausa(r);aviso("lleno",{espera:w});return luego(w)}
+      if(r.status===403){aviso("prohibido",{});return luego(60000)}
+      if(!r.ok||!r.body)throw new Error("HTTP "+r.status);
+      vigilar(yo);const lee=r.body.getReader(),dec=new TextDecoder();let resto="";
+      for(;;){const {value,done}=await lee.read();if(done||yo!==ctrl)break;vigilar(yo);resto+=dec.decode(value,{stream:true});
+        for(let k;(k=resto.indexOf("\n"))>=0;){const l=resto.slice(0,k);resto=resto.slice(k+1);let ev=null;try{ev=JSON.parse(l)}catch(e){}
+          if(!ev||yo!==ctrl)continue;
+          if(ev.event==="open"){espera=2000;aviso("abierta",{})}
+          else if(ev.event==="message"&&typeof ev.message==="string")try{op.alMensaje(ev.message)}catch(x){setTimeout(()=>{throw x})}}}
+      throw new Error("cortada")}
+    catch(e){if(!vivo||yo!==ctrl)return;clearTimeout(perro);aviso("caida",{espera});luego(espera);espera=Math.min(30000,espera*2)}}
+  /* ¿el servidor contesta? Un GET que no publica nada (GET /v1/health de ntfy) */
+  async function contesta(){try{await fetch((op.envio||op.base)+"/v1/health",{cache:"no-store"});return true}catch(e){return false}}
+  async function enviar(obj){const cuerpo=JSON.stringify(obj);let sinPermiso=0;
+    for(let i=0;vivo&&i<3;i++){
+      try{const r=await fetch(dir(op.envio||op.base,""),{method:"POST",body:cuerpo,headers:{"Cache":"no","Firebase":"no"},cache:"no-store"});
+        if(r.ok)return {ok:true};
+        if(r.status===429)return {ok:false,lleno:true,espera:pausa(r)};
+        if(r.status===403)return {ok:false,prohibido:true};
+        if(r.status<500)return {ok:false,codigo:r.status}}
+      catch(e){if(await contesta()&&++sinPermiso>=2)return {ok:false,prohibido:true}}
+      await new Promise(f=>setTimeout(f,700*(i+1)))}
+    return {ok:false,red:true}}
+  /* al cerrar la página: un envío que sobrevive al cierre (sin cabeceras propias; «no guardar» va en la dirección) */
+  function despedir(obj){try{fetch(dir(op.envio||op.base,"?cache=no&firebase=no"),{method:"POST",body:JSON.stringify(obj),keepalive:true}).catch(()=>{})}catch(e){}}
+  function cerrar(){if(!vivo)return;vivo=false;clearTimeout(perro);clearTimeout(otra);const c=ctrl;ctrl=null;if(c)c.abort();aviso("cerrada",{})}
+  function reabrir(){if(vivo){espera=2000;abrir()}}
+  abrir();
+  return {enviar,despedir,cerrar,reabrir,get viva(){return vivo}}}
+/* Por Firebase Realtime Database, con su API REST y sin bibliotecas. Cada mensaje es <base>/v1/salas/<sala>/m/<id> =
+   {t: hora del servidor, x: el texto del mensaje}; las reglas (relay/firebase/reglas.json) solo dejan añadir mensajes bien
+   hechos y borrar una sala entera. Escucha con GET …/m.json como flujo de eventos (text/event-stream, leído con fetch para
+   ver el código HTTP: «put» y «patch» traen mensajes, «keep-alive» mantiene viva la conexión, «cancel» y «auth_revoked»
+   = las reglas ya no dejan) y envía con POST …/m.json. El primer «put» de cada conexión es lo que ya había: no se da (como
+   ntfy con «Cache: no»); después cada mensaje se da una vez, también al que lo ha mandado. Además:
+     borrarSala(otra?)  borra la sala entera (o la de otro código): lo hace el anfitrión al cerrar y con las salas viejas
+     op.puente(o)       solo el anfitrión: si Firebase no contesta a esta página (abierta desde el disco, «Origin: null») y
+                        el navegador no deja leer sus respuestas, sigue por la página del móvil en un marco escondido.
+                        o = {relay, sala, alMensaje, alEstado} → {enviar, despedir, borrarSala, reabrir, cerrar}
+     op.forzarPuente    va por el puente desde el principio (para la prueba de verdad)
+   info de los estados: espera (ms), codigo (HTTP), apagada (Firebase la ha apagado: sin cupo del plan gratis o desactivada),
+   cors (Firebase no contesta a esta página), puente (va por la página del móvil), sinPuente (el puente no ha cargado).
+   Si en perroMs (90 s) no llega nada, ni el keep-alive de Firebase, la da por caída. */
+function conexionFB(op){let vivo=true,ctrl=null,espera=2000,perro=0,otra=0,via=null,sinPuenteHasta=0,consulta="?orderBy=%22%24key%22&limitToLast=10";
+  const cors={flujo:0,envio:0},vistos=new Set(),sala=op.tema.replace(/^stary-puls-/,""),raiz=op.base+"/v1/salas/"+sala;
+  const aviso=(e,info)=>{try{op.alEstado(e,info||{})}catch(x){setTimeout(()=>{throw x})}};
+  const pausa=r=>{const s=parseInt(r.headers.get("Retry-After"),10);return s>0?Math.min(s,600)*1000:15000};
+  const luego=ms=>{clearTimeout(otra);if(vivo&&!via)otra=setTimeout(abrir,ms)};
+  const vigilar=yo=>{clearTimeout(perro);perro=setTimeout(()=>{if(yo===ctrl)yo.abort()},op.perroMs||90000)};
+  const dar=(id,v)=>{if(!v||typeof v!=="object"||typeof v.x!=="string"||vistos.has(id))return;vistos.add(id);
+    if(vistos.size>500)vistos.delete(vistos.values().next().value);
+    try{op.alMensaje(v.x)}catch(x){setTimeout(()=>{throw x})}};
+  /* una respuesta con error: [estado, info] si se sabe qué es; si no, null (caída, y se vuelve a probar) */
+  async function fallo(r){let t="";try{t=(await r.text()).slice(0,300)}catch(e){}
+    if(r.status===402||r.status===423||/disabled|deactivated|quota|suspended/i.test(t))return ["prohibido",{codigo:r.status,apagada:true}];
+    if(r.status===401||r.status===403||r.status===404)return ["prohibido",{codigo:r.status}];
+    if(r.status===429)return ["lleno",{espera:pausa(r)}];
+    return null}
+  /* ¿llega algo a Firebase? Un GET «no-cors»: no deja leer la respuesta, pero no falla si el servidor contesta. Si el flujo o
+     un envío fallan sin respuesta y esto sí llega, es que el navegador tapa la respuesta (CORS), no que falte internet */
+  async function alcanza(){const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+    try{await fetch(raiz+"/m/0.json",{mode:"no-cors",cache:"no-store",signal:c.signal});return true}catch(e){return false}finally{clearTimeout(t)}}
+  /* algo ha fallado sin respuesta: a la segunda seguida que Firebase sí contesta, es CORS (y con puente se sigue por él) */
+  async function tapado(k){if(!vivo||via||!(await alcanza())||!vivo||via)return false;cors[k]++;
+    if(cors[k]>=2&&op.puente&&Date.now()>=sinPuenteHasta)porPuente();return cors[k]>=2}
+  function porPuente(){if(via||!vivo)return;clearTimeout(otra);clearTimeout(perro);const c=ctrl;ctrl=null;if(c)c.abort();
+    aviso("conectando",{puente:true});let yo=null;
+    yo=via=op.puente({relay:op.relay||op.base,sala,
+      alMensaje:x=>{if(yo&&via===yo&&vivo)try{op.alMensaje(x)}catch(e){setTimeout(()=>{throw e})}},
+      alEstado:(e,info)=>{if(!yo||via!==yo||!vivo||e==="cerrada")return;info=Object.assign({},info,{puente:true});
+        if(info.sinPuente){via=null;sinPuenteHasta=Date.now()+60000;cors.flujo=cors.envio=0;try{yo.cerrar()}catch(x){}aviso("prohibido",info);luego(60000);return}
+        aviso(e,info)}})}
+  async function abrir(){if(!vivo||via)return;clearTimeout(otra);if(ctrl)ctrl.abort();const yo=ctrl=new AbortController();let r=null;aviso("conectando");
+    try{vigilar(yo);r=await fetch(raiz+"/m.json"+consulta,{headers:{Accept:"text/event-stream"},cache:"no-store",signal:yo.signal});
+      if(yo!==ctrl)return;cors.flujo=0;
+      if(r.status===400&&consulta){consulta="";clearTimeout(perro);return luego(0)}     /* consultas no en un flujo: sin ella */
+      if(!r.ok){const f=await fallo(r);if(yo!==ctrl)return;clearTimeout(perro);
+        if(f&&f[0]==="lleno"){aviso("lleno",f[1]);return luego(f[1].espera)}
+        if(f){aviso("prohibido",f[1]);return luego(60000)}
+        throw new Error("HTTP "+r.status)}
+      if(!r.body)throw new Error("sin cuerpo");
+      vigilar(yo);const lee=r.body.getReader(),dec=new TextDecoder();let resto="",ev="",dato=null,primero=true;
+      for(;;){const {value,done}=await lee.read();if(done||yo!==ctrl)break;vigilar(yo);resto+=dec.decode(value,{stream:true});
+        for(let k;(k=resto.indexOf("\n"))>=0;){const l=resto.slice(0,k).replace(/\r$/,"");resto=resto.slice(k+1);
+          if(l.startsWith("event:")){ev=l.slice(6).trim();continue}
+          if(l.startsWith("data:")){const d=l.slice(5).replace(/^ /,"");dato=dato===null?d:dato+"\n"+d;continue}
+          if(l!=="")continue;                                                 /* una línea vacía cierra cada evento */
+          const e=ev,d=dato;ev="";dato=null;
+          if(e==="cancel"||e==="auth_revoked"){clearTimeout(perro);yo.abort();aviso("prohibido",{codigo:401});return luego(60000)}
+          if(e!=="put"&&e!=="patch")continue;                                 /* keep-alive: el perro ya ha comido */
+          let p;try{p=JSON.parse(d)}catch(x){continue}
+          if(!p||typeof p.path!=="string")continue;
+          const hijos=p.path==="/"?(p.data&&typeof p.data==="object"?p.data:{}):{[p.path.slice(1)]:p.data};
+          if(primero){primero=false;for(const id in hijos)vistos.add(id);espera=2000;aviso("abierta",{});continue}
+          for(const id of Object.keys(hijos).sort())dar(id,hijos[id])}}      /* los ids de Firebase van por orden de llegada */
+      throw new Error("cortada")}
+    catch(e){if(!vivo||yo!==ctrl)return;clearTimeout(perro);
+      const t=!r&&!(e&&e.name==="AbortError")&&await tapado("flujo");
+      if(!vivo||yo!==ctrl||via)return;
+      aviso("caida",t?{espera,cors:true}:{espera});luego(espera);espera=Math.min(30000,espera*2)}}
+  const cuerpo=obj=>JSON.stringify({t:{".sv":"timestamp"},x:typeof obj==="string"?obj:JSON.stringify(obj)});
+  async function enviar(obj){if(via)return via.enviar(obj);const b=cuerpo(obj);
+    for(let i=0;vivo&&!via&&i<3;i++){
+      try{const r=await fetch(raiz+"/m.json?print=silent",{method:"POST",body:b,cache:"no-store"});cors.envio=0;
+        if(r.ok)return {ok:true};
+        const f=await fallo(r);
+        if(f&&f[0]==="lleno")return {ok:false,lleno:true,espera:f[1].espera};
+        if(f)return Object.assign({ok:false,prohibido:true},f[1]);
+        if(r.status<500)return {ok:false,codigo:r.status}}
+      catch(e){const t=await tapado("envio");if(via)return via.enviar(obj);if(t)return {ok:false,prohibido:true,cors:true}}
+      await new Promise(f=>setTimeout(f,700*(i+1)))}
+    return via?via.enviar(obj):{ok:false,red:true}}
+  /* al cerrar la página: un envío que sobrevive al cierre */
+  function despedir(obj){if(via){via.despedir(obj);return}try{fetch(raiz+"/m.json?print=silent",{method:"POST",body:cuerpo(obj),keepalive:true}).catch(()=>{})}catch(e){}}
+  function borrarSala(otraSala){const s=otraSala||sala;borrarFB(op.base,s);if(via)try{via.borrarSala(s)}catch(e){}}
+  function cerrar(){if(!vivo)return;vivo=false;clearTimeout(perro);clearTimeout(otra);const c=ctrl;ctrl=null;if(c)c.abort();
+    const v=via;via=null;if(v)try{v.cerrar()}catch(e){}aviso("cerrada",{})}
+  function reabrir(){if(!vivo)return;if(via){via.reabrir();return}espera=2000;abrir()}
+  if(op.forzarPuente&&op.puente)porPuente();else abrir();
+  return {enviar,despedir,cerrar,reabrir,borrarSala,get viva(){return vivo},get puente(){return !!via}}}
+/* borra una sala entera de Firebase: POST con x-http-method-override=DELETE (una petición simple, sin consulta previa de
+   CORS, que sale aunque la página se esté cerrando). No espera la respuesta. */
+function borrarFB(base,sala){try{fetch(String(base).replace(/^fb:/,"")+"/v1/salas/"+sala+".json?x-http-method-override=DELETE&print=silent",{method:"POST",body:"",keepalive:true}).catch(()=>{})}catch(e){}}
+/* El puente, solo para el anfitrión con Firebase: mensajes entre el juego y la página del móvil abierta con ?puente=1 en un
+   marco escondido (postMessage). Todos llevan pu (PUENTE) y v (1).
+     juego → puente  abrir {base, sala} · enviar {id, x} · despedir {x} · borrar {sala} · reabrir · cerrar
+     puente → juego  listo · estado {e, info} · mensaje {x} · enviado {id, r}
+   puenteBien(d, para) → una copia limpia si está bien hecho para ese lado ("p" el puente, "h" el juego); si no, null */
+const PUENTE="pulsador-puente",ESTADOS=["conectando","abierta","caida","lleno","prohibido","cerrada"];
+function puenteBien(d,para){if(!d||typeof d!=="object"||d.pu!==PUENTE||d.v!==1||typeof d.op!=="string")return null;
+  const txt=(x,n)=>typeof x==="string"&&x.length>0&&x.length<=n,o={pu:PUENTE,v:1,op:d.op};
+  const limpio=(x,campos)=>{const r={};if(!x||typeof x!=="object")return r;
+    for(const k in campos){const v=x[k],t=campos[k];if(t==="si"?v===true:t==="b"?typeof v==="boolean":t==="ms"?entero(v,0,3600000):entero(v,100,599))r[k]=v}return r};
+  if(para==="p"){
+    if(d.op==="abrir"){if(!txt(d.base,300)||!CODIGO_RE.test(d.sala))return null;o.base=d.base;o.sala=d.sala}
+    else if(d.op==="enviar"){if(!entero(d.id,1,1e9)||!txt(d.x,1500))return null;o.id=d.id;o.x=d.x}
+    else if(d.op==="despedir"){if(!txt(d.x,1500))return null;o.x=d.x}
+    else if(d.op==="borrar"){if(!CODIGO_RE.test(d.sala))return null;o.sala=d.sala}
+    else if(d.op!=="reabrir"&&d.op!=="cerrar")return null;
+    return o}
+  if(para==="h"){
+    if(d.op==="estado"){if(!ESTADOS.includes(d.e))return null;o.e=d.e;o.info=limpio(d.info,{espera:"ms",codigo:"http",cors:"si",apagada:"si"})}
+    else if(d.op==="mensaje"){if(!txt(d.x,1500))return null;o.x=d.x}
+    else if(d.op==="enviado"){if(!entero(d.id,1,1e9))return null;o.id=d.id;
+      o.r=limpio(d.r,{ok:"b",lleno:"si",espera:"ms",prohibido:"si",red:"si",codigo:"http",cors:"si",apagada:"si"});if(typeof o.r.ok!=="boolean")return null}
+    else if(d.op!=="listo")return null;
+    return o}
+  return null}
+/* ==== FIN DEL NÚCLEO DEL PULSADOR ==== */
+
+/* ---------- la página del jugador ---------- */
+const $=id=>document.getElementById(id);
+const hash=new URLSearchParams((location.hash||"").replace(/^#/,"")),busq=new URLSearchParams(location.search);
+const leer=k=>hash.get(k)||busq.get(k)||"";
+/* ---------- modo puente (?puente=1): el juego del ordenador, abierto desde el disco, no puede leer lo que contesta Firebase
+   (no contesta a una página sin dirección) y abre esta página en un marco escondido para escuchar y enviar por ella. Solo
+   hace caso a la página que la contiene, si está abierta desde el disco; solo habla con una base de datos de Firebase (o con
+   este mismo ordenador, para las pruebas), solo abre una sala con un código válido, y solo lleva mensajes del juego de esa
+   sala (y de ahí, solo los del anfitrión) ---------- */
+if(busq.get("puente")==="1"){puente();return}
+function puente(){const msg=$("msg");document.body.dataset.estado="malo";document.body.dataset.red="cerrada";$("yo").hidden=true;$("red").hidden=true;$("boton").hidden=true;
+  if(window.parent===window){msg.innerHTML="Esta página es el puente del Pulsador para el ordenador del anfitrión.<small>Para jugar, abre el enlace que te ha mandado.</small>";return}
+  msg.textContent="Puente del Pulsador";
+  let red=null,sala="";
+  const decir=d=>{try{parent.postMessage(Object.assign({pu:PUENTE,v:1},d),"*")}catch(e){}};
+  const delAnfitrion=x=>{const m=leerMensaje(x,sala);return !!m&&m.de==="h"};
+  addEventListener("message",ev=>{if(ev.source!==parent||(ev.origin!=="null"&&ev.origin!=="file://"))return;const d=puenteBien(ev.data,"p");if(!d)return;
+    if(d.op==="abrir"){const b=baseBien(d.base),h=b?new URL(b.replace(/^fb:/,"")).hostname:"";
+      if(!b||tipoRelay(b)!=="fb"||!(FB_HOST.test(h)||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(h))){decir({op:"estado",e:"prohibido",info:{codigo:400}});return}
+      if(red)red.cerrar();sala=d.sala;
+      const yo=red=conexion({base:b,tema:temaDe(sala),alMensaje:x=>{if(red===yo&&leerMensaje(x,sala))decir({op:"mensaje",x})},
+        alEstado:(e,info)=>{if(red===yo)decir({op:"estado",e,info:Object.assign({},info)})}});return}
+    if(!red)return;
+    if(d.op==="enviar"){if(!delAnfitrion(d.x)){decir({op:"enviado",id:d.id,r:{ok:false,codigo:400}});return}
+      red.enviar(d.x).then(r=>decir({op:"enviado",id:d.id,r}),()=>decir({op:"enviado",id:d.id,r:{ok:false,red:true}}));return}
+    if(d.op==="despedir"){if(delAnfitrion(d.x))red.despedir(d.x);return}
+    if(d.op==="borrar"){red.borrarSala(d.sala);return}
+    if(d.op==="reabrir"){red.reabrir();return}
+    if(d.op==="cerrar"){const r=red;red=null;r.cerrar()}});
+  /* el puente se cierra sin que el anfitrión haya dicho «cerrar»: es que se cierra el juego, que borra su sala al cerrarse. Si
+     Firebase no atiende a la página abierta desde el disco, ese borrado no llega y el aviso «borrar» por aquí ya no da tiempo:
+     se borra desde aquí (no espera respuesta, y sale aunque la página se cierre) */
+  addEventListener("pagehide",()=>{if(red){const r=red;red=null;r.borrarSala();r.cerrar()}});
+  decir({op:"listo"})}
+const SALA=leer("s"),YO=leer("j"),OTRO=YO==="1"?"2":"1";
+const BASE=baseBien(leer("relay"))||RELAY_DEF,ENVIO=baseBien(leer("envio"));
+const VALE=CODIGO_RE.test(SALA)&&(YO==="1"||YO==="2");
+const yoId=aleatorio(10),mem=memoria(150),tactil=matchMedia("(pointer: coarse)").matches;
+let bloqueado=false; /* el servidor no deja enviar desde esta página (ntfy.sh hace eso con las páginas web) */
+let red=null,estadoRed="conectando",infoRed={},hostId=null,hostVisto=false,ultHola=0,escondida=0,wake=null,raf=0,faseVista="";
+const pasadas=new Set(),ordenH=new Map(); /* rondas que ya se dejaron atrás y, de cada pestaña del anfitrión, el último «q» visto */
+let vibrarAlSoltar=false;
+let ronda=null; /* {r, n, tot, c, obj, t0, p: {n, ms} | null, envio: "" | "enviando" | "enviado" | "lleno" | "prohibido" | "error", intentos, fin: mensaje | null} */
+
+const pon=(k,v)=>{if(document.body.dataset[k]!==v)document.body.dataset[k]=v};
+function texto(el,t){if(el.textContent!==t)el.textContent=t}
+function pintaRed(){const w=Math.ceil((infoRed.espera||0)/1000),bl=bloqueado&&estadoRed==="abierta";pon("red",bl?"prohibido":estadoRed);
+  texto($("red-t"),bl?"No deja enviar":{conectando:"Conectando…",abierta:hostVisto?"Conectado":"Conectado · sin anfitrión",caida:"Sin conexión"+(w?" · otra vez en "+w+" s":""),
+    lleno:"Demasiados mensajes · espera",prohibido:infoRed.apagada?"Servidor apagado":infoRed.codigo===404?"El servidor no existe":"El servidor no deja entrar",cerrada:"Desconectado"}[estadoRed]||"")}
+/* el mensaje grande de abajo y lo que se ve según el momento */
+function pinta(){pintaRed();const R=ronda,msg=$("msg");msg.classList.remove("mal");
+  if(!VALE){pon("estado","malo");msg.innerHTML="Este enlace no está completo.<small>Pide al anfitrión que te lo mande otra vez.</small>";return}
+  texto($("ronda"),R&&R.n?"Ronda "+R.n+" de "+R.tot:"");
+  const obj=$("obj");if(R&&R.obj!=null&&!R.fin){obj.hidden=false;texto(obj,"Objetivo: "+R.obj)}else obj.hidden=true;
+  $("res").hidden=!(R&&R.fin);
+  if(R&&R.fin){pon("estado","fin");pintaResultado();return}
+  if(R&&R.p){pon("estado","parado");texto($("etq"),"Has parado en");texto($("num"),String(R.p.n));
+    const sub={enviando:"Enviando…",enviado:"Enviado. Espera al resultado",lleno:"Demasiados mensajes: se vuelve a mandar en un momento",
+      prohibido:"El servidor de mensajes no deja enviar desde esta página. Avisa al anfitrión.",error:"No se ha podido enviar. Se vuelve a probar…"}[R.envio]||"";
+    msg.innerHTML="Has parado en "+R.p.n+(sub?"<small>"+sub+"</small>":"");if(R.envio==="prohibido"||R.envio==="error")msg.classList.add("mal");return}
+  if(R&&faseVista==="cuenta"){pon("estado","cuenta");texto($("etq"),"Prepárate");msg.innerHTML="¡Prepárate!";return}
+  if(R&&faseVista==="corre"){pon("estado","corre");texto($("etq"),R.c.ciego?"Cuando se esconda, sigue contando":"El contador va por");
+    msg.innerHTML=tactil?"¡Toca el botón para parar!":"¡Toca el botón para parar!<small>o pulsa la barra espaciadora</small>";return}
+  if(R&&faseVista==="tiempo"){pon("estado","tiempo");texto($("etq"),"Sin pulsar");msg.innerHTML="Se acabó el tiempo<small>Espera al resultado</small>";return}
+  pon("estado","espera");texto($("etq")," ");texto($("num"),"–");
+  if(bloqueado&&estadoRed==="abierta"){msg.innerHTML="El servidor de mensajes no deja enviar desde esta página.<small>Avisa al anfitrión.</small>";msg.classList.add("mal")}
+  else if(estadoRed==="abierta")msg.innerHTML=hostVisto?"Conectado. Espera a que empiece la ronda":"Conectado. Esperando a que el anfitrión abra la sala…";
+  else if(estadoRed==="caida"&&infoRed.cors){msg.innerHTML="Este navegador no consigue hablar con el servidor de mensajes.<small>Se vuelve a probar sola. Si sigue así, avisa al anfitrión.</small>";msg.classList.add("mal")}
+  else if(estadoRed==="caida")msg.innerHTML="Se ha cortado la conexión.<small>Se vuelve a conectar sola.</small>";
+  else if(estadoRed==="lleno")msg.innerHTML="El servidor de mensajes pide esperar un momento…";
+  else if(estadoRed==="prohibido"&&infoRed.apagada){msg.innerHTML="El servidor de mensajes está apagado.<small>Se ha pasado del límite gratis de este mes. Avisa al anfitrión.</small>";msg.classList.add("mal")}
+  else if(estadoRed==="prohibido"&&infoRed.codigo===404){msg.innerHTML="Ese servidor de mensajes no existe.<small>Avisa al anfitrión.</small>";msg.classList.add("mal")}
+  else if(estadoRed==="prohibido"){msg.innerHTML="El servidor de mensajes no deja conectarse desde aquí.<small>Avisa al anfitrión.</small>";msg.classList.add("mal")}
+  else msg.innerHTML="Conectando…"}
+function pintaResultado(){const m=ronda.fin,yo=m.p[YO],otro=m.p[OTRO],res=$("res");
+  const ganoYo=m.g===YO,ganoOtro=m.g===OTRO,sinGanador=m.g==="-"&&m.obj===undefined;
+  const titulo=ganoYo?"¡Has ganado esta ronda!":ganoOtro?"Esta ronda la gana el otro jugador":m.g==="x"?"Empate":sinGanador?"Ronda terminada":"Nadie gana esta ronda";
+  res.className="res"+(ganoYo?" gana":ganoOtro?" pierde":"");
+  const d=Array.isArray(m.d)?m.d[+YO-1]:null;
+  const lineas=[`<h2>${titulo}</h2>`,
+    `<p>Tú: ${yo==null?"sin pulsar":yo} · El otro: ${otro==null?"sin pulsar":otro}${m.obj!=null?" · Objetivo: "+m.obj:""}</p>`];
+  if(d!=null)lineas.push(`<p>${d===0?"¡Lo has clavado!":"Te has quedado a "+d}</p>`);
+  lineas.push(`<p class="marc">Marcador: tú ${m.m[+YO-1]} · el otro ${m.m[+OTRO-1]}</p>`);
+  if(m.gf)lineas.push(`<p class="final">${m.gf===YO?"Fin de la partida: ¡has ganado!":m.gf===OTRO?"Fin de la partida: gana el otro jugador":"Fin de la partida: empate"}</p>`);
+  res.innerHTML=lineas.join("");texto($("etq"),yo==null?"Sin pulsar":"Paraste en");texto($("num"),yo==null?"–":String(yo));
+  $("msg").innerHTML=m.gf?"Gracias por jugar":"Espera a la siguiente ronda"}
+
+/* ---------- el contador de este móvil ---------- */
+function parar(){cancelAnimationFrame(raf);raf=0}
+function bucle(ahora){raf=0;const R=ronda;if(!R||R.p||R.fin)return;const m=momento(R.c,R.t0,ahora);
+  if(m.fase==="cuenta")texto($("num"),String(m.falta));
+  else{texto($("num"),m.oculto?"?":String(m.n));pon("oculto",m.oculto?"1":"0");if(m.fase==="corre")mem.apuntar(ahora,m.n)}
+  if(m.fase!==faseVista){faseVista=m.fase;pinta()}
+  if(m.fase==="tiempo")return;
+  raf=requestAnimationFrame(bucle)}
+/* un mensaje que llega tarde (un reintento que sale después de otro más nuevo, o de una ronda que ya pasó) no se mira */
+function tarde(m){if(m.r&&m.t!=="sala"&&pasadas.has(m.r))return true;if(!m.h||m.q===undefined)return false;
+  const u=ordenH.get(m.h);if(u!==undefined&&m.q<u)return true;ordenH.set(m.h,m.q);return false}
+function dejarRonda(){if(ronda&&ronda.r)pasadas.add(ronda.r)}
+function empezar(m){parar();if(ronda&&ronda.r!==m.r)dejarRonda();ronda={r:m.r,n:m.n,tot:m.tot,c:m.c,obj:m.obj??null,t0:performance.now()-(m.ya||0),p:null,envio:"",intentos:0,fin:null};
+  mem.vaciar();faseVista="";pon("oculto","0");pedirPantalla();raf=requestAnimationFrame(bucle);pinta()}
+function terminar(m){parar();if(ronda&&ronda.r!==m.r)dejarRonda();if(!ronda||ronda.r!==m.r)ronda={r:m.r,n:0,tot:0,c:null,obj:null,t0:0,p:null,envio:"",intentos:0,fin:null};
+  ronda.fin=m;pon("oculto","0");pinta()}
+/* tocar: el número que enseñaba la pantalla en ese instante (el último fotograma pintado antes del toque) */
+function pulsar(ts){const R=ronda;if(!R||R.p||R.fin||!R.c)return;const m=momento(R.c,R.t0,ts);if(m.fase!=="corre")return;
+  const n=m.oculto?m.n:mem.en(ts)??m.n;R.p={n,ms:Math.max(0,Math.round(m.t))};parar();pon("oculto","0");
+  if(navigator.userActivation&&!navigator.userActivation.hasBeenActive)vibrarAlSoltar=true;else vibrar();
+  R.envio="enviando";pinta();mandarPulso(R)}
+function vibrar(){try{if(navigator.vibrate)navigator.vibrate(70)}catch(e){}}
+async function mandarPulso(R){if(!red||ronda!==R||!R.p||R.fin)return;R.intentos++;
+  const res=await red.enviar(mensaje(SALA,YO,"pulso",R.r,{i:yoId,n:R.p.n,ms:R.p.ms}));if(ronda!==R||R.fin)return;
+  const bl=!!res.prohibido;bloqueado=bl;
+  if(res.ok)R.envio="enviado";
+  else if(bl)R.envio="prohibido";
+  else{R.envio=res.lleno?"lleno":"error";if(R.intentos<4)setTimeout(()=>{if(ronda===R&&!R.fin&&R.envio!=="enviado")mandarPulso(R)},res.lleno?res.espera:3000)}
+  pinta()}
+
+/* ---------- mensajes ---------- */
+function hola(re){if(!red)return;const x={i:yoId},R=ronda;
+  if(R&&R.p&&!R.fin)x.pr={r:R.r,n:R.p.n,ms:R.p.ms};if(R&&R.fin)x.f=1;if(re)x.re=1;ultHola=Date.now();
+  red.enviar(mensaje(SALA,YO,"hola",R?R.r:"",x)).then(r=>{const bl=!r.ok&&!!r.prohibido;if(bl!==bloqueado){bloqueado=bl;pinta()}})}
+function alMensaje(t){const m=leerMensaje(t,SALA);if(!m||m.de!=="h"||(m.a&&m.a!==YO)||tarde(m))return;
+  if(m.t==="sala"){const nuevo=hostId!==m.h,debe=ronda&&ronda.p&&!ronda.fin;hostId=m.h;hostVisto=true;
+    /* un anfitrión nuevo (o que vuelve tras un corte) quizá no sabe de esta pulsación: se le recuerda con un «hola»;
+       y si no dejaban enviar, se vuelve a probar */
+    if((nuevo&&Date.now()-ultHola>3000)||debe||bloqueado)hola(true);
+    if(m.e==="espera"&&ronda&&!ronda.fin){dejarRonda();parar();ronda=null;faseVista=""}pinta();return}
+  hostVisto=true;
+  if(m.t==="ronda"){if(ronda&&ronda.r===m.r)return;empezar(m);return}
+  if(m.t==="fin"){if(ronda&&ronda.r===m.r&&ronda.fin)return;terminar(m)}}
+function alEstado(e,info){estadoRed=e;infoRed=info||{};if(e==="abierta")hola(false);pinta()}
+function conectar(){if(red||!VALE)return;red=conexion({base:BASE,envio:ENVIO,tema:temaDe(SALA),alMensaje,alEstado})}
+/* la pantalla encendida mientras se juega (si el navegador deja) */
+async function pedirPantalla(){try{if(!wake&&navigator.wakeLock&&document.visibilityState==="visible"){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null})}}catch(e){wake=null}}
+
+/* ---------- tocar, clic o barra espaciadora ---------- */
+const boton=$("boton");
+const hundir=()=>boton.classList.add("hundido"),soltar=()=>boton.classList.remove("hundido");
+boton.addEventListener("pointerdown",e=>{if(e.button>0)return;e.preventDefault();hundir();pulsar(e.timeStamp)});
+["pointerup","pointercancel","pointerleave"].forEach(t=>boton.addEventListener(t,soltar));
+boton.addEventListener("pointerup",()=>{if(vibrarAlSoltar){vibrarAlSoltar=false;vibrar()}});
+boton.addEventListener("contextmenu",e=>e.preventDefault());
+boton.addEventListener("click",e=>e.preventDefault());
+document.addEventListener("keydown",e=>{if(e.key!==" "&&e.code!=="Space")return;e.preventDefault();if(e.repeat)return;hundir();pulsar(e.timeStamp)});
+document.addEventListener("keyup",e=>{if(e.key===" "||e.code==="Space")soltar()});
+document.addEventListener("pointerdown",()=>pedirPantalla(),{passive:true});
+document.addEventListener("dblclick",e=>e.preventDefault());
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){escondida=Date.now();return}
+  pedirPantalla();if(!red)return;if(estadoRed!=="abierta")red.reabrir();else if(Date.now()-escondida>5000)hola(false)});
+addEventListener("pagehide",()=>{if(red){red.despedir(mensaje(SALA,YO,"adios",ronda?ronda.r:"",{i:yoId}));red.cerrar();red=null}});
+addEventListener("pageshow",e=>{if(e.persisted&&!red){estadoRed="conectando";conectar();pinta()}});
+addEventListener("hashchange",()=>location.reload());
+
+if(VALE){document.body.dataset.j=YO;$("yo-n").textContent=YO;$("yo-t").textContent="Jugador "+YO;$("yo-l").textContent=YO==="1"?"a la izquierda":"a la derecha";conectar()}
+else{estadoRed="cerrada";$("yo").hidden=true}
+pinta();
+})();
+</script>
+</body>
+</html>
