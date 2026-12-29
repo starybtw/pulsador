@@ -18,7 +18,10 @@
      Con ?puente=1, dentro de un marco escondido, hace de puente con Firebase para el juego abierto desde el disco.
      El aspecto es el de los vídeos de Stary (minijuegos-disenos/estilo-videos/pulsador.md, apartado 10): fondo magenta
      oscuro, arriba el jugador en su color (blanco el 1, amarillo el 2) y en el centro el mismo botón rojo, con el número
-     corriendo dentro. -->
+     corriendo dentro.
+     En un ordenador (cuando el puntero principal no es el dedo: body[data-ordenador="1"]) se para con la barra espaciadora,
+     con Intro o con un clic en el botón, y lo dice abajo; con la ventana apaisada, el botón va grande a la derecha. En los
+     móviles y las tabletas todo sigue igual. -->
 <style>
 :root{
   /* colores de sus vídeos: fondo magenta oscuro, el botón rojo, el jugador 1 en blanco y el 2 en amarillo */
@@ -139,6 +142,40 @@ body[data-estado="fin"]{--boton:min(46vw,26vh,280px)}
   body[data-estado="fin"] .boton{display:none}
   body[data-estado="fin"] .ronda{grid-column:1/-1}
   body[data-estado="fin"] .msg{grid-column:1/-1;max-width:min(92vw,720px)}
+}
+/* en un ordenador con la ventana apaisada (de cualquier tamaño): el botón, grande, a la derecha y, a su izquierda y
+   centrados en alto, la ronda, la pastilla y el mensaje; todo junto en el centro de la ventana (en las anchas no se
+   estira). En el resultado, la tarjeta va donde la pastilla y el botón, algo más pequeño, sigue a la derecha con tu número.
+   Todo va con body[data-ordenador="1"], que solo lleva un ordenador: en los móviles no cambia nada */
+@media (orientation:landscape){
+  body[data-ordenador="1"]{--boton:min(38vw,calc(100vh - 170px),540px);--hueco:clamp(8px,1.8vh,20px)}
+  body[data-ordenador="1"][data-estado="fin"]{--boton:min(30vw,calc(100vh - 200px),420px)}
+  @supports (height:1svh){
+    body[data-ordenador="1"]{--boton:min(38vw,calc(100svh - 170px),540px);--hueco:clamp(8px,1.8svh,20px)}
+    body[data-ordenador="1"][data-estado="fin"]{--boton:min(30vw,calc(100svh - 200px),420px)}
+  }
+  /* overflow: el aro que sale del botón al parar (crece un 25 %) no saca barras de desplazamiento cuando el botón va cerca
+     del borde de la ventana; lo de dentro siempre cabe (la rejilla crece con su contenido) */
+  body[data-ordenador="1"] .pu{display:grid;grid-template-columns:minmax(0,600px) auto;grid-template-rows:auto 1fr auto auto auto 1fr;
+    justify-content:center;align-items:center;justify-items:center;column-gap:clamp(28px,5vw,96px);row-gap:var(--hueco);
+    padding:clamp(10px,2vh,22px) clamp(14px,3vw,48px);overflow:hidden;overflow:clip}
+  body[data-ordenador="1"] .cab{grid-column:1/-1;grid-row:1;max-width:none}
+  body[data-ordenador="1"] .yo-t{font-size:clamp(22px,5vh,44px)}
+  body[data-ordenador="1"] .yo small{font-size:clamp(13px,1.9vh,17px)}
+  body[data-ordenador="1"] .red{font-size:clamp(13px,1.9vh,17px)}
+  body[data-ordenador="1"] .ronda{grid-column:1;grid-row:3;font-size:clamp(15px,2.8vh,24px)}
+  body[data-ordenador="1"] .pantalla{grid-column:1;grid-row:4;max-width:100%}
+  body[data-ordenador="1"] .etq{font-size:clamp(15px,2.7vh,24px)}
+  body[data-ordenador="1"] .obj{font-size:clamp(18px,3.5vh,32px)}
+  body[data-ordenador="1"][data-estado="parado"] .etq{font-size:clamp(30px,7vh,62px)}
+  body[data-ordenador="1"] .msg{grid-column:1;grid-row:5;max-width:100%;font-size:clamp(17px,3vh,27px)}
+  body[data-ordenador="1"] .res{grid-column:1;grid-row:4;width:100%;padding:clamp(8px,1.4vh,14px) clamp(12px,1.6vw,20px)}
+  body[data-ordenador="1"] .res h2{font-size:clamp(19px,4.2vh,34px);margin-bottom:.2em}
+  body[data-ordenador="1"] .res p{font-size:clamp(14px,2.3vh,19px);margin:.25em 0}
+  body[data-ordenador="1"] .res .final{font-size:clamp(16px,2.7vh,22px);margin-top:.45em;padding:clamp(5px,.9vh,9px) 10px}
+  body[data-ordenador="1"] .boton{grid-column:2;grid-row:2/7;margin:0}
+  body[data-ordenador="1"][data-estado="fin"] .boton{display:block}
+  body[data-ordenador="1"][data-estado="fin"] .ronda,body[data-ordenador="1"][data-estado="fin"] .msg{grid-column:1;max-width:100%}
 }
 @keyframes salta{from{transform:translateY(-50%) scale(1.3)}}
 @keyframes late{50%{filter:brightness(1.12)}}
@@ -456,7 +493,10 @@ function puente(){const msg=$("msg");document.body.dataset.estado="malo";documen
 const SALA=leer("s"),YO=leer("j"),OTRO=YO==="1"?"2":"1";
 const BASE=baseBien(leer("relay"))||RELAY_DEF,ENVIO=baseBien(leer("envio"));
 const VALE=CODIGO_RE.test(SALA)&&(YO==="1"||YO==="2");
-const yoId=aleatorio(10),mem=memoria(150),tactil=matchMedia("(pointer: coarse)").matches;
+const yoId=aleatorio(10),mem=memoria(150),dedo=matchMedia("(pointer: coarse)");
+/* tactil: el puntero principal es el dedo (móviles y tabletas). Si no, es un ordenador, con ratón y teclado: la página lleva
+   data-ordenador="1" (su diseño apaisado, arriba en el estilo) y dice cómo parar con el teclado (ponOrdenador, abajo) */
+let tactil=dedo.matches;
 let bloqueado=false; /* el servidor no deja enviar desde esta página (ntfy.sh hace eso con las páginas web) */
 let red=null,estadoRed="conectando",infoRed={},hostId=null,hostVisto=false,ultHola=0,escondida=0,wake=null,raf=0,faseVista="";
 const pasadas=new Set(),ordenH=new Map(); /* rondas que ya se dejaron atrás y, de cada pestaña del anfitrión, el último «q» visto */
@@ -480,6 +520,10 @@ const vecino=(c,n,k)=>{const m=c.max-c.min+1;return c.min+(((n-c.min+k*c.dir)%m)
 function pintaRed(){const w=Math.ceil((infoRed.espera||0)/1000),bl=bloqueado&&estadoRed==="abierta";pon("red",bl?"prohibido":estadoRed);
   texto($("red-t"),bl?"No deja enviar":{conectando:"Conectando…",abierta:hostVisto?"Conectado":"Conectado · sin anfitrión",caida:"Sin conexión"+(w?" · otra vez en "+w+" s":""),
     lleno:"Demasiados mensajes · espera",prohibido:infoRed.apagada?"Servidor apagado":infoRed.codigo===404?"El servidor no existe":"El servidor no deja entrar",cerrada:"Desconectado"}[estadoRed]||"")}
+/* en un ordenador, cómo se para (en los móviles, nada): con la ronda en marcha, lo que falta del mensaje grande; antes, todo.
+   Si la ventana no tiene el foco (el teclado va a otra), que haga clic en ella */
+function comoParar(enRonda){if(tactil)return "";
+  return "<small>"+(!document.hasFocus()?"Haz clic en esta ventana para usar el teclado":enRonda?"También vale Intro":"Para parar: barra espaciadora, Intro o clic en el botón")+"</small>"}
 /* el mensaje grande de abajo y lo que se ve según el momento */
 /* en el resultado, en vertical, el botón crece hasta llenar el hueco que dejan la tarjeta y el mensaje (como mucho el 70 %
    del ancho, como en el juego): así la pantalla del final no se queda medio vacía en los móviles altos */
@@ -501,13 +545,13 @@ function pinta(){pintaRed();const R=ronda,msg=$("msg");msg.classList.remove("mal
       prohibido:"El servidor de mensajes no deja enviar desde esta página. Avisa al anfitrión.",error:"No se ha podido enviar. Se vuelve a probar…"}[R.envio]||"";
     msg.innerHTML=(conDibujos(R)?"Has parado":"Has parado en "+R.p.n)+(sub?"<small>"+sub+"</small>":"");if(R.envio==="prohibido"||R.envio==="error")msg.classList.add("mal");return}
   const pista=conDibujos(R)?"<small>Los dibujos solo salen en la pantalla del anfitrión: míralos allí</small>":"";
-  if(R&&faseVista==="cuenta"){pon("estado","cuenta");texto($("etq"),o?etqCorre(R):"¡Prepárate!");verObj(o);msg.innerHTML="¡Prepárate!"+pista;return}
+  if(R&&faseVista==="cuenta"){pon("estado","cuenta");texto($("etq"),o?etqCorre(R):"¡Prepárate!");verObj(o);msg.innerHTML="¡Prepárate!"+pista+comoParar(false);return}
   if(R&&faseVista==="corre"){pon("estado","corre");texto($("etq"),etqCorre(R));verObj(o);
-    msg.innerHTML="¡Toca el botón para parar!"+(pista||(tactil?"":"<small>o pulsa la barra espaciadora</small>"))+(R.c.ciego&&o?"<small>Cuando se esconda, sigue contando</small>":"");return}
+    msg.innerHTML=(tactil?"¡Toca el botón para parar!":"¡Pulsa la barra espaciadora o haz clic!")+pista+comoParar(true)+(R.c.ciego&&o?"<small>Cuando se esconda, sigue contando</small>":"");return}
   if(R&&faseVista==="tiempo"){pon("estado","tiempo");texto($("etq"),"Sin pulsar");verObj("");numero("–");msg.innerHTML="Se acabó el tiempo<small>Espera al resultado</small>";return}
   pon("estado","espera");texto($("etq")," ");verObj("");numero("?");
   if(bloqueado&&estadoRed==="abierta"){msg.innerHTML="El servidor de mensajes no deja enviar desde esta página.<small>Avisa al anfitrión.</small>";msg.classList.add("mal")}
-  else if(estadoRed==="abierta")msg.innerHTML=hostVisto?"Conectado. Espera a que empiece la ronda":"Conectado. Esperando a que el anfitrión abra la sala…";
+  else if(estadoRed==="abierta")msg.innerHTML=(hostVisto?"Conectado. Espera a que empiece la ronda":"Conectado. Esperando a que el anfitrión abra la sala…")+comoParar(false);
   else if(estadoRed==="caida"&&infoRed.cors){msg.innerHTML="Este navegador no consigue hablar con el servidor de mensajes.<small>Se vuelve a probar sola. Si sigue así, avisa al anfitrión.</small>";msg.classList.add("mal")}
   else if(estadoRed==="caida")msg.innerHTML="Se ha cortado la conexión.<small>Se vuelve a conectar sola.</small>";
   else if(estadoRed==="lleno")msg.innerHTML="El servidor de mensajes pide esperar un momento…";
@@ -581,7 +625,7 @@ function conectar(){if(red||!VALE)return;red=conexion({base:BASE,envio:ENVIO,tem
 /* la pantalla encendida mientras se juega (si el navegador deja) */
 async function pedirPantalla(){try{if(!wake&&navigator.wakeLock&&document.visibilityState==="visible"){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null})}}catch(e){wake=null}}
 
-/* ---------- tocar, clic o barra espaciadora ---------- */
+/* ---------- tocar, clic, barra espaciadora o Intro ---------- */
 const boton=$("boton");
 const hundir=()=>boton.classList.add("hundido"),soltar=()=>boton.classList.remove("hundido");
 boton.addEventListener("pointerdown",e=>{if(e.button>0)return;e.preventDefault();hundir();pulsar(e.timeStamp)});
@@ -589,8 +633,22 @@ boton.addEventListener("pointerdown",e=>{if(e.button>0)return;e.preventDefault()
 boton.addEventListener("pointerup",()=>{if(vibrarAlSoltar){vibrarAlSoltar=false;vibrar()}});
 boton.addEventListener("contextmenu",e=>e.preventDefault());
 boton.addEventListener("click",e=>e.preventDefault());
-document.addEventListener("keydown",e=>{if(e.key!==" "&&e.code!=="Space")return;e.preventDefault();if(e.repeat)return;hundir();pulsar(e.timeStamp)});
-document.addEventListener("keyup",e=>{if(e.key===" "||e.code==="Space")soltar()});
+/* el teclado: la barra espaciadora o Intro, como tocar el botón (con Ctrl, Alt o Cmd no: son atajos del navegador). Cuenta
+   al bajar la tecla; si se deja pulsada, ni lo que repite el teclado ni seguir pulsada de una ronda a otra cuenta otra vez:
+   abajo = las que siguen pulsadas (se olvidan si la ventana pierde el foco, porque entonces no llega al soltarlas) */
+const abajo=new Set();
+const teclaParar=e=>e.key===" "||e.code==="Space"||e.key==="Spacebar"?"espacio":e.key==="Enter"||e.code==="Enter"||e.code==="NumpadEnter"?"intro":"";
+document.addEventListener("keydown",e=>{const k=teclaParar(e);if(!k||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;e.preventDefault();
+  if(e.repeat||abajo.has(k))return;abajo.add(k);hundir();pulsar(e.timeStamp)});
+document.addEventListener("keyup",e=>{const k=teclaParar(e);if(!k)return;abajo.delete(k);if(!abajo.size)soltar()});
+addEventListener("blur",()=>{if(abajo.size){abajo.clear();soltar()}if(!tactil)pinta()});
+addEventListener("focus",()=>{if(!tactil)pinta()});
+/* ¿ordenador o móvil? El diseño (data-ordenador), lo que dice el botón a quien no lo ve y, si cambia (una tableta a la que
+   se le pone ratón), se vuelve a pintar */
+function ponOrdenador(){tactil=dedo.matches;if(tactil)delete document.body.dataset.ordenador;else document.body.dataset.ordenador="1";
+  boton.setAttribute("aria-label",tactil?"Pulsador: tócalo para parar el contador":"Pulsador: haz clic, o pulsa la barra espaciadora o Intro, para parar el contador")}
+ponOrdenador();
+try{dedo.addEventListener("change",()=>{ponOrdenador();pinta()})}catch(e){}
 document.addEventListener("pointerdown",()=>pedirPantalla(),{passive:true});
 document.addEventListener("dblclick",e=>e.preventDefault());
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){escondida=Date.now();return}
@@ -601,6 +659,8 @@ addEventListener("hashchange",()=>location.reload());
 
 if(VALE){document.body.dataset.j=YO;$("yo-t").textContent="Jugador "+YO;$("yo-l").textContent=YO==="1"?"a la izquierda":"a la derecha";conectar()}
 else{estadoRed="cerrada";$("yo").hidden=true}
+/* en un ordenador, el foco en esta página para que el teclado funcione desde el principio (si el navegador lo deja) */
+if(!tactil&&window.parent===window&&!document.hasFocus())try{window.focus()}catch(e){}
 pinta();
 })();
 </script>
